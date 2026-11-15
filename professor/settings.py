@@ -129,6 +129,14 @@ VERISAFE_URL = os.getenv("VERISAFE_URL", "").rstrip("/")
 # Key is worker-only, so absence must not block web boot — checked at use time.
 AI_LLM_BACKEND = os.getenv("AI_LLM_BACKEND", "gemini")
 AI_TTS_BACKEND = os.getenv("AI_TTS_BACKEND", "gemini")
+# "openai_compat" points podcasts at any server speaking OpenAI's
+# POST /v1/audio/speech (a self-hosted VoiceStudio, LocalAI, OpenAI itself):
+# a vendor-independence escape hatch and free local dev TTS. The defaults
+# match a loopback VoiceStudio container with its bundled KittenTTS engine.
+AI_TTS_OPENAI_BASE_URL = os.getenv("AI_TTS_OPENAI_BASE_URL", "http://127.0.0.1:3900")
+AI_TTS_OPENAI_MODEL = os.getenv("AI_TTS_OPENAI_MODEL", "kittentts")
+AI_TTS_OPENAI_VOICES = os.getenv("AI_TTS_OPENAI_VOICES", "expr-voice-2-m,expr-voice-2-f")
+AI_TTS_OPENAI_API_KEY = os.getenv("AI_TTS_OPENAI_API_KEY", "")
 # Per-user daily quotas (UTC calendar day), enforced by counting the day's
 # rows. A missing key means unlimited. Podcasts get a tighter limit because
 # TTS costs roughly ten times a text generation.

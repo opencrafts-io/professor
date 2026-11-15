@@ -155,6 +155,70 @@ def test_gemini_tts_unwraps_riff_wav_responses(monkeypatch):
     assert result.duration_seconds == 1.0
 
 
+class _StubResponse:
+    def __init__(self, content):
+        self.content = content
+
+    def raise_for_status(self):
+        pass
+
+
+def test_openai_compat_requests_one_turn_per_voice_and_stitches(monkeypatch):
+    from notes.tts import openai_compat as oc
+
+    posts = []
+    half_second = b"\x00\x01" * 12000  # 0.5s of 24kHz 16-bit mono PCM
+
+    def fake_post(url, json=None, headers=None, timeout=None):
+        posts.append({"url": url, "json": json, "headers": headers})
+        return _StubResponse(half_second)
+
+    monkeypatch.setattr(oc.requests, "post", fake_post)
+
+    client = oc.OpenAICompatTTSClient(
+        base_url="http://tts.local:3900/",
+        model="kittentts",
+        voices=("voice-m", "voice-f"),
+    )
+    result = client.synthesize(SCRIPT)
+
+    assert [p["url"] for p in posts] == ["http://tts.local:3900/v1/audio/speech"] * 2
+    assert [(p["json"]["voice"], p["json"]["input"]) for p in posts] == [
+        ("voice-m", "Welcome."),
+        ("voice-f", "Today, Fourier series."),
+    ]
+    assert all(
+        p["json"]["model"] == "kittentts" and p["json"]["response_format"] == "pcm"
+        for p in posts
+    )
+    # loopback-style server without a key: no Authorization header sent
+    assert all("Authorization" not in (p["headers"] or {}) for p in posts)
+    assert _is_mp3(result.audio_mp3)
+    assert result.duration_seconds == 1.0  # two stitched 0.5s turns
+    assert result.audio_tokens == 0
+    assert "kittentts" in client.provider
+
+
+def test_openai_compat_sends_bearer_key_when_configured(monkeypatch):
+    from notes.tts import openai_compat as oc
+
+    posts = []
+
+    def fake_post(url, json=None, headers=None, timeout=None):
+        posts.append(headers)
+        return _StubResponse(b"\x00\x01" * 2400)
+
+    monkeypatch.setattr(oc.requests, "post", fake_post)
+
+    oc.OpenAICompatTTSClient(
+        base_url="http://tts.local:3900",
+        model="kittentts",
+        voices=("a", "b"),
+        api_key="secret",
+    ).synthesize(SCRIPT)
+    assert all(h["Authorization"] == "Bearer secret" for h in posts)
+
+
 def test_get_tts_client_honours_settings_backend(settings):
     from notes.services.generation import get_tts_client
     from notes.tts.gemini import GeminiTTSClient
@@ -163,3 +227,16 @@ def test_get_tts_client_honours_settings_backend(settings):
     settings.AI_TTS_BACKEND = "gemini"
     settings.GEMINI_API_KEY = "key"
     assert isinstance(get_tts_client(), GeminiTTSClient)
+
+
+def test_get_tts_client_builds_openai_compat_from_settings(settings):
+    from notes.services.generation import get_tts_client
+    from notes.tts.openai_compat import OpenAICompatTTSClient
+
+    settings.AI_TTS_BACKEND = "openai_compat"
+    settings.AI_TTS_OPENAI_BASE_URL = "http://tts.local:3900"
+    settings.AI_TTS_OPENAI_MODEL = "kittentts"
+    settings.AI_TTS_OPENAI_VOICES = "voice-m, voice-f"
+    settings.AI_TTS_OPENAI_API_KEY = ""
+    client = get_tts_client()
+    assert isinstance(client, OpenAICompatTTSClient)

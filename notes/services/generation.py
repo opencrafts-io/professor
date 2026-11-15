@@ -45,6 +45,15 @@ def get_tts_client():
         from ..tts.fake import FakeTTSClient
 
         return FakeTTSClient()
+    if settings.AI_TTS_BACKEND == "openai_compat":
+        from ..tts.openai_compat import OpenAICompatTTSClient
+
+        return OpenAICompatTTSClient(
+            base_url=settings.AI_TTS_OPENAI_BASE_URL,
+            model=settings.AI_TTS_OPENAI_MODEL,
+            voices=tuple(v.strip() for v in settings.AI_TTS_OPENAI_VOICES.split(",")),
+            api_key=settings.AI_TTS_OPENAI_API_KEY,
+        )
     from ..tts.gemini import GeminiTTSClient
 
     return GeminiTTSClient(api_key=settings.GEMINI_API_KEY)
