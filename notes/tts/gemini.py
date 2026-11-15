@@ -5,7 +5,7 @@ from google import genai
 from google.genai import types
 
 from ..llm.base import PODCAST_HOSTS
-from .base import SAMPLE_RATE, TTSResult, pcm_duration_seconds, pcm_to_mp3
+from .base import SAMPLE_RATE, TTSResult, pcm_duration_seconds, pcm_to_mp3, script_turns
 
 _VOICES = dict(zip(PODCAST_HOSTS, ("Kore", "Puck")))
 
@@ -14,27 +14,12 @@ def _script_parts(script):
     """One Part per speaker turn. The 3.8 TTS models require
     speech_metadata.speaker on every text part instead of parsing
     'Name:' labels out of a transcript string."""
-    turns = []
-    for line in script.splitlines():
-        stripped = line.strip()
-        if not stripped:
-            continue
-        for host in PODCAST_HOSTS:
-            label = f"{host}:"
-            if stripped.startswith(label):
-                turns.append((host, [stripped[len(label):].strip()]))
-                break
-        else:
-            if turns:
-                turns[-1][1].append(stripped)
-            else:
-                turns.append((PODCAST_HOSTS[0], [stripped]))
     return [
         types.Part(
-            text=" ".join(lines),
+            text=text,
             speech_metadata=types.SpeechMetadata(speaker=host),
         )
-        for host, lines in turns
+        for host, text in script_turns(script)
     ]
 
 

@@ -5,8 +5,34 @@ from typing import Protocol
 
 import lameenc
 
+from ..llm.base import PODCAST_HOSTS
+
 SAMPLE_RATE = 24000  # Hz, 16-bit mono PCM — what Gemini TTS emits
 MP3_BITRATE_KBPS = 64  # plenty for mono speech; ~0.5MB/min vs 2.9MB/min raw
+
+
+def script_turns(script):
+    """Split a 'Host: line' transcript into (host, text) speaker turns.
+
+    Unlabelled lines are continuations of the current turn; leading
+    unlabelled text is attributed to the first host so no text is dropped.
+    """
+    turns = []
+    for line in script.splitlines():
+        stripped = line.strip()
+        if not stripped:
+            continue
+        for host in PODCAST_HOSTS:
+            label = f"{host}:"
+            if stripped.startswith(label):
+                turns.append((host, [stripped[len(label):].strip()]))
+                break
+        else:
+            if turns:
+                turns[-1][1].append(stripped)
+            else:
+                turns.append((PODCAST_HOSTS[0], [stripped]))
+    return [(host, " ".join(lines)) for host, lines in turns]
 
 
 @dataclass
